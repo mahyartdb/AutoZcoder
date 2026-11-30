@@ -86,6 +86,12 @@ if ! mkdir -p "$DIST_DIR" 2>/dev/null; then
     DIST_DIR="$BUILD_TMP/dist"
     mkdir -p "$DIST_DIR"
 fi
+# The distpath must not live inside the workpath tree: PyInstaller deletes and
+# recreates the workpath, which can take the distpath (and the binary) with it.
+case "$DIST_DIR" in "$BUILD_TMP"|"$BUILD_TMP"/*)
+    DIST_DIR="$(dirname "$BUILD_TMP")/dist-out"
+    mkdir -p "$DIST_DIR" ;;
+esac
 cleanup() {
     rm -rf "$GEN_STAGE" "$BUILD_TMP"
     if [[ -z "${TERMUX_DOCKER_BUILD:-}" ]]; then
