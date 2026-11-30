@@ -11,7 +11,7 @@ name: release-termux
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["termux-*"]
   workflow_dispatch:
 
 permissions:
@@ -54,13 +54,22 @@ jobs:
           grep -q 'interpreter: /system/bin/linker64' \
             <(readelf -l .local/dist/ZcodeGateway) \
             || { echo "not a bionic ELF" >&2; exit 1; }
+          mv .local/dist/ZcodeGateway-check .local/dist/ZcodeGateway
+
+      - name: Package release assets
+        run: |
+          cd .local/dist
+          mv ZcodeGateway ZcodeGateway-termux
+          sha256sum ZcodeGateway-termux > ZcodeGateway-termux.sha256
 
       - name: Upload workflow artifact (dispatch builds)
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
           name: ZcodeGateway-termux
-          path: .local/dist/ZcodeGateway
+          path: |
+            .local/dist/ZcodeGateway-termux
+            .local/dist/ZcodeGateway-termux.sha256
           if-no-files-found: error
 
       - name: Attach to release (tag builds)
@@ -68,6 +77,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+                 --title "ZcodeGateway for Termux" \
+                 --notes "Native Android (bionic, aarch64) build — no proot/glibc needed.
+          Install in Termux:
+          \`gh api repos/$GITHUB_REPOSITORY/contents/scripts/install-termux.sh --jq .content | base64 -d | bash\`
+          (requires \`pkg install gh\` and \`gh auth login\` for this private repo)"
           gh release upload "$GITHUB_REF_NAME" \
-            .local/dist/ZcodeGateway#ZcodeGateway-termux \
+            .local/dist/ZcodeGateway-termux \
+            .local/dist/ZcodeGateway-termux.sha256 \
             --clobber --repo "$GITHUB_REPOSITORY"
