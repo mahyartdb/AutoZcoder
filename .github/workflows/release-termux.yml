@@ -46,16 +46,19 @@ jobs:
               # binutils, cryptography) and runs the PyInstaller build.
               # It prints the built binary path as "built: <path>"; that path
               # is inside a container temp dir, so capture and copy it out.
+              # The mount is root-owned from the container side, so all writes
+              # go through HOME, not the checkout.
               git config --global --add safe.directory /home/builder/AutoZcoder
-              bash scripts/build/termux.sh > out-build.log 2>&1 || { tail -60 out-build.log; exit 1; }
-              tail -5 out-build.log
-              built="$(sed -n "s/^  built: \(.*\)  (native.*/\1/p" out-build.log | tail -1)"
-              test -n "$built" || { echo "no built path in log" >&2; grep "built:" out-build.log >&2 || true; exit 1; }
-              cp "$built" out/ZcodeGateway
+              bash scripts/build/termux.sh > "$HOME/out-build.log" 2>&1 || { tail -60 "$HOME/out-build.log"; exit 1; }
+              tail -5 "$HOME/out-build.log"
+              built="$(sed -n "s/^  built: \(.*\)  (native.*/\1/p" "$HOME/out-build.log" | tail -1)"
+              test -n "$built" || { echo "no built path in log" >&2; grep "built:" "$HOME/out-build.log" >&2 || true; exit 1; }
+              cp "$built" /home/builder/AutoZcoder/out/ZcodeGateway
             '
 
       - name: Smoke test (ELF sanity)
         run: |
+          ls -la out
           file out/ZcodeGateway
           readelf -l out/ZcodeGateway | grep -i interpreter
           grep -q 'interpreter: /system/bin/linker64' \
