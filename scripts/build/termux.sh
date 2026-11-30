@@ -93,6 +93,8 @@ case "$DIST_DIR" in "$BUILD_TMP"|"$BUILD_TMP"/*)
     mkdir -p "$DIST_DIR" ;;
 esac
 cleanup() {
+    # BUILD_TMP holds workpath/specpath only; DIST_DIR is deliberately outside
+    # it (or on a mounted volume), so wiping BUILD_TMP never takes the binary.
     rm -rf "$GEN_STAGE" "$BUILD_TMP"
     if [[ -z "${TERMUX_DOCKER_BUILD:-}" ]]; then
         command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock || true
