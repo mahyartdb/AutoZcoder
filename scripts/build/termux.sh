@@ -66,9 +66,12 @@ python -m pip install --break-system-packages --upgrade \
     fastapi uvicorn httpx pydantic PyYAML requests PySocks socksio truststore certifi
 
 # 3. PyInstaller. The wheel's prebuilt bootloader is glibc-linked, so force a
-#    local compile with clang against bionic.
+#    local compile with clang against bionic. Termux's clang treats bionic's
+#    deprecation attributes as errors (-Werror), and the bootloader still uses
+#    strtok(), so relax deprecation warnings for the bootloader build only.
 echo "  installing pyinstaller (compiles the bootloader; be patient)..."
 export PYINSTALLER_COMPILE_BOOTLOADER=1
+export CFLAGS="${CFLAGS:-} -Wno-deprecated-declarations"
 python -m pip install --break-system-packages pyinstaller
 
 # 4. Stage the generator sources (live folder holds profiles/caches we don't ship).
