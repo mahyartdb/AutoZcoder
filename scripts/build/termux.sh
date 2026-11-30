@@ -82,7 +82,10 @@ python -m pip install --break-system-packages pyinstaller
 GEN_STAGE="$(mktemp -d)"
 BUILD_TMP="$(mktemp -d)"
 DIST_DIR="${ZCODE_DIST_DIR:-$PWD/dist-termux}"
-mkdir -p "$DIST_DIR"
+if ! mkdir -p "$DIST_DIR" 2>/dev/null; then
+    DIST_DIR="$BUILD_TMP/dist"
+    mkdir -p "$DIST_DIR"
+fi
 cleanup() {
     rm -rf "$GEN_STAGE" "$BUILD_TMP"
     if [[ -z "${TERMUX_DOCKER_BUILD:-}" ]]; then
