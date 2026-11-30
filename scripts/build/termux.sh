@@ -75,11 +75,14 @@ export CFLAGS="${CFLAGS:-} -Wno-deprecated-declarations"
 python -m pip install --break-system-packages pyinstaller
 
 # 4. Stage the generator sources (live folder holds profiles/caches we don't
-#    ship) and prepare build dirs. Build artifacts go to a temp dir: a
-#    bind-mounted checkout can contain root-owned paths (CI) and the repo's
-#    .local is gitignored anyway.
+#    ship) and prepare build dirs. The workpath/specpath live in a temp dir (a
+#    bind-mounted checkout can contain root-owned paths, CI); the final binary
+#    lands in .local/dist-termux inside the checkout so it survives the
+#    container exiting and is picked up by CI.
 GEN_STAGE="$(mktemp -d)"
 BUILD_TMP="$(mktemp -d)"
+DIST_DIR="$ROOT/.local/dist-termux"
+rm -rf "$DIST_DIR"
 cleanup() {
     rm -rf "$GEN_STAGE" "$BUILD_TMP"
     if [[ -z "${TERMUX_DOCKER_BUILD:-}" ]]; then
@@ -127,18 +130,18 @@ python -m PyInstaller \
     --add-binary "$ROOT/vendor/surfshark/wireproxy-linux-arm64:surfshark" \
     --add-data "$ROOT/vendor/surfshark/LICENSE:surfshark" \
     --paths "$ROOT" \
-    --workpath "$BUILD_TMP/build" --distpath "$BUILD_TMP/dist" --specpath "$BUILD_TMP/specs" \
+    --workpath "$BUILD_TMP/build" --distpath "$DIST_DIR" --specpath "$BUILD_TMP/specs" \
     "$ROOT/zcode_gateway/main.py"
 
-[[ -f "$BUILD_TMP/dist/ZcodeGateway" ]] || { echo "build output missing" >&2; exit 1; }
-chmod +x "$BUILD_TMP/dist/ZcodeGateway"
+[[ -f "$DIST_DIR/ZcodeGateway" ]] || { echo "build output missing" >&2; exit 1; }
+chmod +x "$DIST_DIR/ZcodeGateway"
 
-if readelf -l "$BUILD_TMP/dist/ZcodeGateway" 2>/dev/null | grep -q 'interpreter: /system/bin/linker64'; then
+if readelf -l "$DIST_DIR/ZcodeGateway" 2>/dev/null | grep -q 'interpreter: /system/bin/linker64'; then
     echo
-    echo "  built: $BUILD_TMP/dist/ZcodeGateway  (native bionic aarch64)"
+    echo "  built: $DIST_DIR/ZcodeGateway  (native bionic aarch64)"
     echo "  dash:  http://127.0.0.1:8788/dash"
 else
     echo "WARNING: output does not look like a bionic ELF; the bootloader may not have been recompiled." >&2
-    readelf -l "$BUILD_TMP/dist/ZcodeGateway" 2>/dev/null | grep -i interp >&2 || true
+    readelf -l "$DIST_DIR/ZcodeGateway" 2>/dev/null | grep -i interp >&2 || true
     exit 1
 fi
