@@ -33,6 +33,7 @@ jobs:
 
       - name: Build in Termux (bionic)
         run: |
+          mkdir -p out
           docker run --rm \
             -v "$PWD":/home/builder/AutoZcoder \
             --workdir /home/builder/AutoZcoder \
@@ -46,10 +47,10 @@ jobs:
               # It prints the built binary path as "built: <path>"; that path
               # is inside a container temp dir, so capture and copy it out.
               git config --global --add safe.directory /home/builder/AutoZcoder
-              bash scripts/build/termux.sh | tee /tmp/termux-build.log
-              built="$(sed -n "s/^  built: \(.*\)  (native.*/\1/p" /tmp/termux-build.log | tail -1)"
-              test -n "$built"
-              mkdir -p out
+              bash scripts/build/termux.sh > out-build.log 2>&1 || { tail -60 out-build.log; exit 1; }
+              tail -5 out-build.log
+              built="$(sed -n "s/^  built: \(.*\)  (native.*/\1/p" out-build.log | tail -1)"
+              test -n "$built" || { echo "no built path in log" >&2; grep "built:" out-build.log >&2 || true; exit 1; }
               cp "$built" out/ZcodeGateway
             '
 
