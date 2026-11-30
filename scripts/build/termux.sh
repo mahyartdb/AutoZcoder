@@ -49,13 +49,15 @@ pkg update -y
 pkg install -y python rust clang binutils make pkg-config zlib libffi openssl
 pkg install -y python-cryptography || echo "  python-cryptography not in repo; pip will build it"
 
-# 2. Python deps. Plain uvicorn (no [standard]) keeps uvloop/httptools out of
-#    the build; the gateway does not use websockets. cryptography comes from
-#    the Termux repo (prebuilt) when available; pip is the CI fallback since
-#    the docker image's apt snapshot may lag the on-device repo.
+# 2. Python deps. python-pip ships in the Termux repo and its wrapper refuses
+#    `pip install pip` (upgrading breaks the package), so only bootstrap pip
+#    when it is missing. Plain uvicorn (no [standard]) keeps uvloop/httptools
+#    out of the build; the gateway does not use websockets.
 echo "  installing python deps..."
-python -m pip install --break-system-packages --upgrade pip
-python -m pip install --break-system-packages \
+if ! python -m pip --version >/dev/null 2>&1; then
+    pkg install -y python-pip
+fi
+python -m pip install --break-system-packages --upgrade \
     fastapi uvicorn httpx pydantic PyYAML requests PySocks socksio truststore certifi
 
 # 3. PyInstaller. The wheel's prebuilt bootloader is glibc-linked, so force a
