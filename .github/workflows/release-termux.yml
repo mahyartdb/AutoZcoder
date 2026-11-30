@@ -50,9 +50,11 @@ jobs:
               # binutils, cryptography) and runs the PyInstaller build; the
               # final binary lands in ZCODE_DIST_DIR (=/out).
               git config --global --add safe.directory /home/builder/AutoZcoder
-              echo "[ci] ZCODE_DIST_DIR=[$ZCODE_DIST_DIR] /out: $(ls -ld /out | awk '{print $1, $3, $4}')"
+              echo "[ci] ZCODE_DIST_DIR=$ZCODE_DIST_DIR"
+              ls -ld /out || true
               bash scripts/build/termux.sh
-              echo "[ci] delivered:"; ls -la /out
+              echo "[ci] delivered:"
+              ls -la /out || true
             '
 
       - name: Smoke test (ELF sanity)
