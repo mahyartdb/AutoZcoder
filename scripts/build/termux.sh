@@ -141,12 +141,11 @@ python -m PyInstaller \
     --add-binary "$ROOT/vendor/surfshark/wireproxy-linux-arm64:surfshark" \
     --add-data "$ROOT/vendor/surfshark/LICENSE:surfshark" \
     --paths "$ROOT" \
-    --workpath "$BUILD_TMP/build" --distpath "$BUILD_TMP/dist" --specpath "$BUILD_TMP/specs" \
+    --workpath "$BUILD_TMP/build" --distpath "$DIST_DIR" --specpath "$BUILD_TMP/specs" \
     "$ROOT/zcode_gateway/main.py"
 
-[[ -f "$BUILD_TMP/dist/ZcodeGateway" ]] || { echo "build output missing" >&2; exit 1; }
-chmod +x "$BUILD_TMP/dist/ZcodeGateway"
-cp "$BUILD_TMP/dist/ZcodeGateway" "$DIST_DIR/ZcodeGateway"
+[[ -f "$DIST_DIR/ZcodeGateway" ]] || { echo "build output missing" >&2; exit 1; }
+chmod +x "$DIST_DIR/ZcodeGateway"
 
 if readelf -l "$DIST_DIR/ZcodeGateway" 2>/dev/null | grep -q 'interpreter: /system/bin/linker64'; then
     echo
