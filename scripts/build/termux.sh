@@ -51,9 +51,12 @@ pkg install -y python-cryptography || echo "  python-cryptography not in repo; p
 
 # 2. Python deps. python-pip ships in the Termux repo and its wrapper refuses
 #    `pip install pip` (upgrading breaks the package), so only bootstrap pip
-#    when it is missing. Plain uvicorn (no [standard]) keeps uvloop/httptools
-#    out of the build; the gateway does not use websockets.
+#    when it is missing. Rust builds (pydantic-core via maturin) need the API
+#    level exported; 24 is Termux's minimum, safe on every device it runs on.
+#    Plain uvicorn (no [standard]) keeps uvloop/httptools out of the build;
+#    the gateway does not use websockets.
 echo "  installing python deps..."
+export ANDROID_API_LEVEL=24
 if ! python -m pip --version >/dev/null 2>&1; then
     pkg install -y python-pip
 fi
