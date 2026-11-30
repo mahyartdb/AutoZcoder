@@ -43,24 +43,28 @@ jobs:
               pkg install -y git
               # termux.sh installs everything else (python, rust, clang,
               # binutils, cryptography) and runs the PyInstaller build.
+              # It prints the built binary path as "built: <path>"; that path
+              # is inside a container temp dir, so capture and copy it out.
               git config --global --add safe.directory /home/builder/AutoZcoder
-              bash scripts/build/termux.sh
+              bash scripts/build/termux.sh | tee /tmp/termux-build.log
+              built="$(sed -n "s/^  built: \(.*\)  (native.*/\1/p" /tmp/termux-build.log | tail -1)"
+              test -n "$built"
+              mkdir -p out
+              cp "$built" out/ZcodeGateway
             '
 
       - name: Smoke test (ELF sanity)
         run: |
-          file .local/dist/ZcodeGateway || true
-          readelf -l .local/dist/ZcodeGateway | grep -i 'interpreter' || true
+          file out/ZcodeGateway
+          readelf -l out/ZcodeGateway | grep -i interpreter
           grep -q 'interpreter: /system/bin/linker64' \
-            <(readelf -l .local/dist/ZcodeGateway) \
+            <(readelf -l out/ZcodeGateway) \
             || { echo "not a bionic ELF" >&2; exit 1; }
-          mv .local/dist/ZcodeGateway-check .local/dist/ZcodeGateway
 
       - name: Package release assets
+        working-directory: out
         run: |
-          cd .local/dist
-          mv ZcodeGateway ZcodeGateway-termux
-          sha256sum ZcodeGateway-termux > ZcodeGateway-termux.sha256
+          sha256sum ZcodeGateway > ZcodeGateway.sha256
 
       - name: Upload workflow artifact (dispatch builds)
         if: github.ref_type != 'tag'
@@ -68,8 +72,8 @@ jobs:
         with:
           name: ZcodeGateway-termux
           path: |
-            .local/dist/ZcodeGateway-termux
-            .local/dist/ZcodeGateway-termux.sha256
+            out/ZcodeGateway
+            out/ZcodeGateway.sha256
           if-no-files-found: error
 
       - name: Attach to release (tag builds)
@@ -84,6 +88,6 @@ jobs:
           Install in Termux, one line, no token:
           \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/master/scripts/install-termux.sh | bash\`"
           gh release upload "$GITHUB_REF_NAME" \
-            .local/dist/ZcodeGateway-termux \
-            .local/dist/ZcodeGateway-termux.sha256 \
+            out/ZcodeGateway#ZcodeGateway-termux \
+            out/ZcodeGateway.sha256#ZcodeGateway-termux.sha256 \
             --clobber --repo "$GITHUB_REPOSITORY"
