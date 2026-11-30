@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# termux.sh - build a native bionic (Termux) ZcodeGateway.
+#
+#   bash scripts/build/termux.sh
+#
+# Output:
+#   .local/dist/ZcodeGateway    aarch64 Android/bionic ELF, no proot, no glibc
+#
+# Account *generation* still needs Chromium/Playwright, which has no Android
+# build; the gateway/proxy/dashboard work. The captcha-mint sidecar is a Bun
+# glibc binary and is intentionally not bundled here.
+#
+# Runs inside Termux on-device, or in CI inside termux/termux-docker:aarch64
+# (see .github/workflows/release-termux.yml). In Docker, TERMUX_DOCKER_BUILD=1
+# skips the PREFIX check and the device-only wake-lock calls.
+
+set -euo pipefail
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+cd -- "$ROOT"
+
+case "${TERMUX_DOCKER_BUILD:-}" in
+    1) ;;  # running inside the termux/termux-docker image on CI
+    *)
+        case "${PREFIX:-}" in
+            *com.termux*) ;;
+            *) echo "termux.sh must run inside Termux (PREFIX is not Termux's)" >&2; exit 1 ;;
+        esac
+        ;;
+esac
+case "$(uname -m)" in
+    aarch64|arm64) ;;
+    *) echo "This build targets aarch64 Termux; got $(uname -m)" >&2; exit 1 ;;
+esac
+
+echo "Zcode Gateway - Termux (bionic) build"
+echo "  root: $ROOT"
+
+if [[ -z "${TERMUX_DOCKER_BUILD:-}" ]]; then
+    command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
+fi
+
+# 1. Toolchain + runtime libs. rust is for pydantic-core; python-cryptography
+#    comes prebuilt from the Termux repo so we don't compile it too. In the
+#    CI docker image the repo snapshot may not carry python-cryptography, so
+#    install it best-effort and let pip handle it later if missing.
+echo "  installing packages..."
+pkg update -y
+pkg install -y python rust clang binutils make pkg-config zlib libffi openssl
+pkg install -y python-cryptography || echo "  python-cryptography not in repo; pip will build it"
+
+# 2. Python deps. Plain uvicorn (no [standard]) keeps uvloop/httptools out of
+#    the build; the gateway does not use websockets. cryptography comes from
+#    the Termux repo (prebuilt) when available; pip is the CI fallback since
+#    the docker image's apt snapshot may lag the on-device repo.
+echo "  installing python deps..."
+python -m pip install --break-system-packages --upgrade pip
+python -m pip install --break-system-packages \
+    fastapi uvicorn httpx pydantic PyYAML requests PySocks socksio truststore certifi
+
+# 3. PyInstaller. The wheel's prebuilt bootloader is glibc-linked, so force a
+#    local compile with clang against bionic.
+echo "  installing pyinstaller (compiles the bootloader; be patient)..."
+export PYINSTALLER_COMPILE_BOOTLOADER=1
+python -m pip install --break-system-packages pyinstaller
+
+# 4. Stage the generator sources (live folder holds profiles/caches we don't ship).
+GEN_STAGE="$(mktemp -d)"
+cleanup() {
+    rm -rf "$GEN_STAGE"
+    if [[ -z "${TERMUX_DOCKER_BUILD:-}" ]]; then
+        command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock || true
+    fi
+}
+trap cleanup EXIT
+cp generator/*.py "$GEN_STAGE/"
+for f in README.md requirements.txt; do
+    [[ -f "generator/$f" ]] && cp "generator/$f" "$GEN_STAGE/"
+done
+
+# 5. Onefile build. No captcha-mint, no psiphon (x86-64 only); wireproxy arm64
+#    is a static Go binary and works on Android.
+echo "  building..."
+rm -rf .local/build .local/dist
+python -m PyInstaller \
+    --noconfirm --clean --onefile \
+    --name ZcodeGateway \
+    --collect-submodules uvicorn \
+    --hidden-import uvicorn.logging \
+    --hidden-import uvicorn.loops \
+    --hidden-import uvicorn.loops.auto \
+    --hidden-import uvicorn.protocols \
+    --hidden-import uvicorn.protocols.http \
+    --hidden-import uvicorn.protocols.http.auto \
+    --hidden-import uvicorn.protocols.http.h11_impl \
+    --hidden-import uvicorn.protocols.websockets \
+    --hidden-import uvicorn.protocols.websockets.auto \
+    --hidden-import uvicorn.lifespan \
+    --hidden-import uvicorn.lifespan.on \
+    --hidden-import uvicorn.lifespan.off \
+    --hidden-import anyio._backends._asyncio \
+    --hidden-import httpcore --hidden-import h11 \
+    --hidden-import requests --hidden-import urllib3 \
+    --hidden-import urllib3.contrib.socks --hidden-import socks \
+    --hidden-import socksio --hidden-import socksio._async_socks5 --hidden-import certifi \
+    --hidden-import yaml \
+    --hidden-import zcode_gateway.generator \
+    --hidden-import zcode_gateway.accounts_dir_bridge \
+    --hidden-import fastapi.staticfiles \
+    --add-data "$ROOT/config.example.yaml:." \
+    --add-data "$ROOT/zcode_gateway/dashboard:zcode_gateway/dashboard" \
+    --add-data "$ROOT/mail-worker:mail-worker" \
+    --add-data "$GEN_STAGE:generator" \
+    --add-binary "$ROOT/vendor/surfshark/wireproxy-linux-arm64:surfshark" \
+    --add-data "$ROOT/vendor/surfshark/LICENSE:surfshark" \
+    --paths "$ROOT" \
+    --workpath .local/build --distpath .local/dist --specpath .local/build/specs \
+    "$ROOT/zcode_gateway/main.py"
+
+[[ -f .local/dist/ZcodeGateway ]] || { echo "build output missing" >&2; exit 1; }
+chmod +x .local/dist/ZcodeGateway
+
+if readelf -l .local/dist/ZcodeGateway 2>/dev/null | grep -q 'interpreter: /system/bin/linker64'; then
+    echo
+    echo "  built: .local/dist/ZcodeGateway  (native bionic aarch64)"
+    echo "  run:   cd $ROOT && ./.local/dist/ZcodeGateway"
+    echo "  dash:  http://127.0.0.1:8788/dash"
+else
+    echo "WARNING: output does not look like a bionic ELF; the bootloader may not have been recompiled." >&2
+    readelf -l .local/dist/ZcodeGateway 2>/dev/null | grep -i interp >&2 || true
+    exit 1
+fi

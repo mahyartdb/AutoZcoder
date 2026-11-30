@@ -28,6 +28,8 @@ mail-worker/package-lock.json
 captures/
 flows/
 run-*.txt
+.run/
+start.sh
 run.pid
 docs/BUG-AUDIT-*.md
 

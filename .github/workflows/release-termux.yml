@@ -1,0 +1,73 @@
+name: release-termux
+
+# Build the native bionic (Termux) ZcodeGateway inside the official Termux
+# rootfs on a native ARM64 runner, then attach it to a GitHub release.
+#
+#   - tag push v*     -> attaches ZcodeGateway-termux to that release
+#   - workflow_dispatch -> builds and uploads a workflow artifact
+#
+# The build runs termux.sh, which compiles the PyInstaller bootloader with
+# clang against bionic — something the glibc build (linux.sh) cannot do.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-termux-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-termux:
+    # aarch64 runner: the Termux aarch64 rootfs runs natively, no QEMU
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build in Termux (bionic)
+        run: |
+          docker run --rm \
+            -v "$PWD":/home/builder/AutoZcoder \
+            --workdir /home/builder/AutoZcoder \
+            termux/termux-docker:aarch64 \
+            bash -c '
+              set -e
+              pkg update -y
+              pkg install -y git
+              # termux.sh installs everything else (python, rust, clang,
+              # binutils, cryptography) and runs the PyInstaller build.
+              git config --global --add safe.directory /home/builder/AutoZcoder
+              bash scripts/build/termux.sh
+            '
+
+      - name: Smoke test (ELF sanity)
+        run: |
+          file .local/dist/ZcodeGateway || true
+          readelf -l .local/dist/ZcodeGateway | grep -i 'interpreter' || true
+          grep -q 'interpreter: /system/bin/linker64' \
+            <(readelf -l .local/dist/ZcodeGateway) \
+            || { echo "not a bionic ELF" >&2; exit 1; }
+
+      - name: Upload workflow artifact (dispatch builds)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZcodeGateway-termux
+          path: .local/dist/ZcodeGateway
+          if-no-files-found: error
+
+      - name: Attach to release (tag builds)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" \
+            .local/dist/ZcodeGateway#ZcodeGateway-termux \
+            --clobber --repo "$GITHUB_REPOSITORY"
