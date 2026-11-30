@@ -41,12 +41,14 @@ if [[ -z "${TERMUX_DOCKER_BUILD:-}" ]]; then
 fi
 
 # 1. Toolchain + runtime libs. rust is for pydantic-core; python-cryptography
-#    comes prebuilt from the Termux repo so we don't compile it too. In the
-#    CI docker image the repo snapshot may not carry python-cryptography, so
-#    install it best-effort and let pip handle it later if missing.
+#    comes prebuilt from the Termux repo so we don't compile it too. binutils
+#    provides ldd, which PyInstaller's own build script requires at install
+#    time. In the CI docker image the repo snapshot may not carry
+#    python-cryptography, so install it best-effort and let pip handle it
+#    later if missing.
 echo "  installing packages..."
 pkg update -y
-pkg install -y python rust clang binutils make pkg-config zlib libffi openssl
+pkg install -y python python-pip rust clang binutils ldd make pkg-config zlib libffi openssl
 pkg install -y python-cryptography || echo "  python-cryptography not in repo; pip will build it"
 
 # 2. Python deps. python-pip ships in the Termux repo and its wrapper refuses
