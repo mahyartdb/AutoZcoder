@@ -75,14 +75,14 @@ export CFLAGS="${CFLAGS:-} -Wno-deprecated-declarations"
 python -m pip install --break-system-packages pyinstaller
 
 # 4. Stage the generator sources (live folder holds profiles/caches we don't
-#    ship) and prepare build dirs. The workpath/specpath live in a temp dir (a
-#    bind-mounted checkout can contain root-owned paths, CI); the final binary
-#    lands in .local/dist-termux inside the checkout so it survives the
-#    container exiting and is picked up by CI.
+#    ship) and prepare build dirs. Everything PyInstaller writes goes to a
+#    temp dir — bind-mounted checkouts may be root-owned/read-only (CI) and
+#    a repo-local .local can conflict with the glibc build's artifacts. The
+#    final binary is copied to the requested output location below.
 GEN_STAGE="$(mktemp -d)"
 BUILD_TMP="$(mktemp -d)"
-DIST_DIR="$ROOT/.local/dist-termux"
-rm -rf "$DIST_DIR"
+DIST_DIR="${ZCODE_DIST_DIR:-$PWD/dist-termux}"
+mkdir -p "$DIST_DIR"
 cleanup() {
     rm -rf "$GEN_STAGE" "$BUILD_TMP"
     if [[ -z "${TERMUX_DOCKER_BUILD:-}" ]]; then
@@ -130,11 +130,12 @@ python -m PyInstaller \
     --add-binary "$ROOT/vendor/surfshark/wireproxy-linux-arm64:surfshark" \
     --add-data "$ROOT/vendor/surfshark/LICENSE:surfshark" \
     --paths "$ROOT" \
-    --workpath "$BUILD_TMP/build" --distpath "$DIST_DIR" --specpath "$BUILD_TMP/specs" \
+    --workpath "$BUILD_TMP/build" --distpath "$BUILD_TMP/dist" --specpath "$BUILD_TMP/specs" \
     "$ROOT/zcode_gateway/main.py"
 
-[[ -f "$DIST_DIR/ZcodeGateway" ]] || { echo "build output missing" >&2; exit 1; }
-chmod +x "$DIST_DIR/ZcodeGateway"
+[[ -f "$BUILD_TMP/dist/ZcodeGateway" ]] || { echo "build output missing" >&2; exit 1; }
+chmod +x "$BUILD_TMP/dist/ZcodeGateway"
+cp "$BUILD_TMP/dist/ZcodeGateway" "$DIST_DIR/ZcodeGateway"
 
 if readelf -l "$DIST_DIR/ZcodeGateway" 2>/dev/null | grep -q 'interpreter: /system/bin/linker64'; then
     echo
