@@ -33,9 +33,13 @@ jobs:
 
       - name: Build in Termux (bionic)
         run: |
-          mkdir -p out
+          # The whole checkout mount is root-owned from the container's view,
+          # so the binary is delivered via a separate writable mount.
+          mkdir -p "$RUNNER_TEMP/zcode-out"
           docker run --rm \
-            -v "$PWD":/home/builder/AutoZcoder \
+            -v "$PWD":/home/builder/AutoZcoder:ro \
+            -v "$RUNNER_TEMP/zcode-out":/out \
+            -e ZCODE_DIST_DIR=/out \
             --workdir /home/builder/AutoZcoder \
             termux/termux-docker:aarch64 \
             bash -c '
@@ -43,30 +47,24 @@ jobs:
               pkg update -y
               pkg install -y git
               # termux.sh installs everything else (python, rust, clang,
-              # binutils, cryptography) and runs the PyInstaller build.
-              # It prints the built binary path as "built: <path>"; that path
-              # is inside a container temp dir, so capture and copy it out.
-              # The mount is root-owned from the container side, so all writes
-              # go through HOME, not the checkout.
+              # binutils, cryptography) and runs the PyInstaller build; the
+              # final binary lands in ZCODE_DIST_DIR (=/out).
               git config --global --add safe.directory /home/builder/AutoZcoder
-              bash scripts/build/termux.sh > "$HOME/out-build.log" 2>&1 || { tail -60 "$HOME/out-build.log"; exit 1; }
-              tail -5 "$HOME/out-build.log"
-              built="$(sed -n "s/^  built: \(.*\)  (native.*/\1/p" "$HOME/out-build.log" | tail -1)"
-              test -n "$built" || { echo "no built path in log" >&2; grep "built:" "$HOME/out-build.log" >&2 || true; exit 1; }
-              cp "$built" /home/builder/AutoZcoder/out/ZcodeGateway
+              bash scripts/build/termux.sh
             '
 
       - name: Smoke test (ELF sanity)
+        working-directory: ${{ runner.temp }}/zcode-out
         run: |
-          ls -la out
-          file out/ZcodeGateway
-          readelf -l out/ZcodeGateway | grep -i interpreter
+          ls -la
+          file ZcodeGateway
+          readelf -l ZcodeGateway | grep -i interpreter
           grep -q 'interpreter: /system/bin/linker64' \
-            <(readelf -l out/ZcodeGateway) \
+            <(readelf -l ZcodeGateway) \
             || { echo "not a bionic ELF" >&2; exit 1; }
 
       - name: Package release assets
-        working-directory: out
+        working-directory: ${{ runner.temp }}/zcode-out
         run: |
           sha256sum ZcodeGateway > ZcodeGateway.sha256
 
@@ -76,8 +74,8 @@ jobs:
         with:
           name: ZcodeGateway-termux
           path: |
-            out/ZcodeGateway
-            out/ZcodeGateway.sha256
+            ${{ runner.temp }}/zcode-out/ZcodeGateway
+            ${{ runner.temp }}/zcode-out/ZcodeGateway.sha256
           if-no-files-found: error
 
       - name: Attach to release (tag builds)
@@ -92,6 +90,6 @@ jobs:
           Install in Termux, one line, no token:
           \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/master/scripts/install-termux.sh | bash\`"
           gh release upload "$GITHUB_REF_NAME" \
-            out/ZcodeGateway#ZcodeGateway-termux \
-            out/ZcodeGateway.sha256#ZcodeGateway-termux.sha256 \
+            "$RUNNER_TEMP/zcode-out/ZcodeGateway#ZcodeGateway-termux" \
+            "$RUNNER_TEMP/zcode-out/ZcodeGateway.sha256#ZcodeGateway-termux.sha256" \
             --clobber --repo "$GITHUB_REPOSITORY"
