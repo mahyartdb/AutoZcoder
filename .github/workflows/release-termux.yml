@@ -81,9 +81,8 @@ jobs:
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
                  --title "ZcodeGateway for Termux" \
                  --notes "Native Android (bionic, aarch64) build — no proot/glibc needed.
-          Install in Termux:
-          \`gh api repos/$GITHUB_REPOSITORY/contents/scripts/install-termux.sh --jq .content | base64 -d | bash\`
-          (requires \`pkg install gh\` and \`gh auth login\` for this private repo)"
+          Install in Termux, one line, no token:
+          \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/master/scripts/install-termux.sh | bash\`"
           gh release upload "$GITHUB_REF_NAME" \
             .local/dist/ZcodeGateway-termux \
             .local/dist/ZcodeGateway-termux.sha256 \

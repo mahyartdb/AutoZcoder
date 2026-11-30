@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 # install-termux.sh — install the native Termux build of ZcodeGateway.
 #
-# Fetches ZcodeGateway-termux from the GitHub release, verifies it is a
-# bionic ELF and its sha256, installs it with a `zcode` launcher on PATH.
+# Public repo, no token needed. In Termux:
+#   curl -fsSL https://raw.githubusercontent.com/mahyartdb/AutoZcoder/master/scripts/install-termux.sh | bash
 #
-# In Termux:
+# Or via gh (works for private forks too):
 #   gh api repos/mahyartdb/AutoZcoder/contents/scripts/install-termux.sh --jq .content | base64 -d | bash
-# or after downloading it:
-#   bash install-termux.sh
 #
 # Env overrides: ZCODE_REPO, ZCODE_TAG, ZCODE_DIR, GH_TOKEN.
 
