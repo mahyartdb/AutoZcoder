@@ -696,7 +696,7 @@ class MailTM:
 
         username = ''.join(random.choices(string.ascii_lowercase + string.digits, k=10))
         self.email = f"{username}@{domain}"
-        self.password = ''.join(random.choices(string.ascii_letters + string.digits + '!@#$%^&*', k=16))
+        self.password = _strong_password(16)
 
         payload = {
             'address': self.email,
@@ -848,6 +848,21 @@ def _enter_signup_form(page, timeout=20000):
             if attempt:
                 raise RuntimeError('Signup form did not appear after Sign up; still on login or page transition failed') from None
             logger.warning('Sign up click did not reveal the signup form; retrying the transition once')
+
+
+def _strong_password(k: int = 16) -> str:
+    """Signup password that always satisfies a strong-password policy:
+    upper + lower + digit + special, regardless of random draw.
+
+    ZCode's signup now rejects passwords without a digit and a special
+    character; a purely random 16-char draw fails that ~10% of the time.
+    """
+    groups = (string.ascii_uppercase, string.ascii_lowercase,
+              string.digits, '!@#$%^&*')
+    chars = [random.choice(g) for g in groups]          # one of each, guaranteed
+    chars += random.choices(''.join(groups), k=max(k - len(chars), 4))
+    random.shuffle(chars)
+    return ''.join(chars)
 
 
 def signup(email, password, mail=None):
@@ -1507,8 +1522,7 @@ class CatchAllMail:
             return False
         local = 'zai' + ''.join(random.choices(string.ascii_lowercase + string.digits, k=10))
         self.email = f"{local}@{self._pick_domain()}"
-        self.password = ''.join(random.choices(
-            string.ascii_letters + string.digits + "!@#$%*", k=16))
+        self.password = _strong_password(16)
         return True
 
     def get_token(self) -> bool:
