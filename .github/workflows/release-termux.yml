@@ -32,6 +32,8 @@ jobs:
           persist-credentials: false
 
       - name: Build in Termux (bionic)
+        env:
+          ZCODE_DIST_DIR: /out
         run: |
           # The whole checkout mount is root-owned from the container's view,
           # so the binary is delivered via a separate writable mount.
@@ -39,7 +41,7 @@ jobs:
           docker run --rm \
             -v "$PWD":/home/builder/AutoZcoder:ro \
             -v "$RUNNER_TEMP/zcode-out":/out \
-            -e ZCODE_DIST_DIR=/out \
+            --env ZCODE_DIST_DIR \
             --workdir /home/builder/AutoZcoder \
             termux/termux-docker:aarch64 \
             bash -c '
