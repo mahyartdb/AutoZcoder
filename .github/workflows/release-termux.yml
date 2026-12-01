@@ -79,6 +79,9 @@ jobs:
       - name: Package release assets
         working-directory: ${{ runner.temp }}/zcode-out
         run: |
+          # the container wrote the binary as uid 1000; the runner (1001) can
+          # read it but not create files in the dir -> take ownership back
+          sudo chown -R "$(id -u):$(id -g)" .
           sha256sum ZcodeGateway > ZcodeGateway.sha256
 
       - name: Upload workflow artifact (dispatch builds)
