@@ -41,6 +41,10 @@ jobs:
           # ZCODE_DIST_DIR travels INSIDE the bash -c command (exported there):
           # --env/-e forwarding is unreliable in this environment, and the
           # previous two runs both saw it empty inside the container.
+          # The image's entrypoint drops to uid 1000 (system), and the mount
+          # is owned by the runner uid (1001) — so chown it to 1000:1000 to
+          # let the build write the binary into it.
+          sudo chown 1000:1000 "$RUNNER_TEMP/zcode-out"
           docker run --rm \
             -v "$PWD":/home/builder/AutoZcoder:ro \
             -v "$RUNNER_TEMP/zcode-out":/out \
