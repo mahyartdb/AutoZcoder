@@ -12,7 +12,7 @@
 set -euo pipefail
 
 REPO="${ZCODE_REPO:-mahyartdb/AutoZcoder}"
-TAG="${ZCODE_TAG:-termux-latest}"
+TAG="${ZCODE_TAG:-termux-3.0.0}"
 DIR="${ZCODE_DIR:-$HOME/zcode}"
 BIN="$DIR/ZcodeGateway"
 
@@ -51,13 +51,13 @@ have_gh() { command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; }
 
 say "Fetching $REPO @ $TAG ..."
 if have_gh; then
-    gh_dl "ZcodeGateway-termux" "$TMP/ZcodeGateway" \
-        || curl_dl "ZcodeGateway-termux" "$TMP/ZcodeGateway"
-    gh_dl "ZcodeGateway-termux.sha256" "$TMP/ZcodeGateway.sha256" \
-        || curl_dl "ZcodeGateway-termux.sha256" "$TMP/ZcodeGateway.sha256"
+    gh_dl "ZcodeGateway" "$TMP/ZcodeGateway" \
+        || curl_dl "ZcodeGateway" "$TMP/ZcodeGateway"
+    gh_dl "ZcodeGateway.sha256" "$TMP/ZcodeGateway.sha256" \
+        || curl_dl "ZcodeGateway.sha256" "$TMP/ZcodeGateway.sha256"
 else
-    curl_dl "ZcodeGateway-termux" "$TMP/ZcodeGateway"
-    curl_dl "ZcodeGateway-termux.sha256" "$TMP/ZcodeGateway.sha256"
+    curl_dl "ZcodeGateway" "$TMP/ZcodeGateway"
+    curl_dl "ZcodeGateway.sha256" "$TMP/ZcodeGateway.sha256"
 fi
 
 # --- verify --------------------------------------------------------------
@@ -65,6 +65,20 @@ grep -aq '/system/bin/linker64' "$TMP/ZcodeGateway" \
     || die "downloaded binary is not a bionic ELF (wrong asset or corrupt download)"
 (cd "$TMP" && sha256sum -c ZcodeGateway.sha256 >/dev/null 2>&1) \
     || die "sha256 mismatch — download corrupted"
+
+# --- runtime deps the binary needs at link time -------------------------
+# On real Termux these come from `pkg install zlib libandroid-support` (both
+# are tiny; python already drags them in on most installs). Verify and
+# install anything missing so first launch never dies on dlopen.
+if [[ "${PREFIX:-}" == *com.termux* ]]; then
+    MISSING=()
+    [[ -e "$PREFIX/lib/libz.so" ]] || MISSING+=(zlib)
+    [[ -e "$PREFIX/lib/libandroid-support.so" ]] || MISSING+=(libandroid-support)
+    if ((${#MISSING[@]})); then
+        say "Installing runtime libs: ${MISSING[*]}"
+        pkg install -y "${MISSING[@]}" || true
+    fi
+fi
 
 # --- install -------------------------------------------------------------
 install -m 700 "$TMP/ZcodeGateway" "$BIN"
