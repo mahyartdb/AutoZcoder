@@ -38,14 +38,17 @@ jobs:
           # The whole checkout mount is root-owned from the container's view,
           # so the binary is delivered via a separate writable mount.
           mkdir -p "$RUNNER_TEMP/zcode-out"
+          # ZCODE_DIST_DIR travels INSIDE the bash -c command (exported there):
+          # --env/-e forwarding is unreliable in this environment, and the
+          # previous two runs both saw it empty inside the container.
           docker run --rm \
             -v "$PWD":/home/builder/AutoZcoder:ro \
             -v "$RUNNER_TEMP/zcode-out":/out \
-            --env ZCODE_DIST_DIR \
             --workdir /home/builder/AutoZcoder \
             termux/termux-docker:aarch64 \
             bash -c '
               set -e
+              export ZCODE_DIST_DIR=/out
               pkg update -y
               pkg install -y git
               # termux.sh installs everything else (python, rust, clang,
